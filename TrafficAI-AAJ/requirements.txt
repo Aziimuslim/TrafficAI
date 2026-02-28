@@ -1,0 +1,8 @@
+# 📦 requirements.txt
+# TrafficAI - faqat Python stdlib ishlatiladi
+# Hech qanday tashqi paket kerak emas!
+
+# Barcha foydalanilgan modullar Python 3.8+ da mavjud:
+#   csv, json, math, random, os, sys, time, threading,
+#   http.server, urllib.parse, datetime, heapq,
+#   collections, argparse

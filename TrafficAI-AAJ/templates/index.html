@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TrafficAI — Toshkent Navigatori</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/css/style.css"/>
+</head>
+<body class="dark">
+
+<!-- Init overlay -->
+<div id="initOverlay" style="position:fixed;inset:0;background:var(--bg0);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;z-index:9999;transition:opacity .5s;">
+  <div style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;color:var(--accent);margin-bottom:16px">
+    ◈ TrafficAI
+  </div>
+  <div style="width:42px;height:42px;border:3px solid var(--border);border-top-color:var(--accent);
+    border-radius:50%;animation:spin .75s linear infinite;margin-bottom:12px"></div>
+  <div style="font-size:13px;color:var(--text2);font-family:'Space Grotesk',sans-serif">
+    Yuklanmoqda...
+  </div>
+</div>
+<style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+
+<!-- ═══ HEADER ═══════════════════════════════════════════════════════════════ -->
+<header id="appHeader">
+  <div class="hdr-left">
+    <div class="logo"><span class="logo-mark">◈</span>Traffic<b>AI</b></div>
+    <div class="ml-badge"><span class="ml-dot"></span>ML · Tirik</div>
+  </div>
+
+  <!-- Search bar -->
+  <div class="search-bar-wrap">
+
+    <!-- FROM -->
+    <div class="sb-row">
+      <div class="sb-field">
+        <span class="sb-dot green-dot"></span>
+        <input id="fromInput" class="sb-input" placeholder="Boshlang'ich manzil..." autocomplete="off"/>
+        <button class="sb-clear" id="fromClear" onclick="clearFrom()" style="display:none">✕</button>
+        <div class="sb-suggestions" id="fromSug"></div>
+      </div>
+      <button class="pin-btn" id="pinFromBtn" onclick="activateClickMode('from')"
+        title="Xaritadan A nuqtani belgilash">
+        <span class="pin-dot green-dot"></span>A
+      </button>
+    </div>
+
+    <div class="sb-middle">
+      <div class="sb-connector"></div>
+      <button class="swap-btn" onclick="swapPoints()" title="Nuqtalarni almashtirish">⇅</button>
+    </div>
+
+    <!-- TO -->
+    <div class="sb-row">
+      <div class="sb-field">
+        <span class="sb-dot red-dot"></span>
+        <input id="toInput" class="sb-input" placeholder="Manzil..." autocomplete="off"/>
+        <button class="sb-clear" id="toClear" onclick="clearTo()" style="display:none">✕</button>
+        <div class="sb-suggestions" id="toSug"></div>
+      </div>
+      <button class="pin-btn" id="pinToBtn" onclick="activateClickMode('to')"
+        title="Xaritadan B nuqtani belgilash">
+        <span class="pin-dot red-dot"></span>B
+      </button>
+    </div>
+
+    <button class="go-btn" onclick="findRoute()">→ Yo'l</button>
+  </div>
+
+  <div class="hdr-right">
+    <button class="hdr-btn" id="themeBtn" onclick="toggleTheme()">☀</button>
+    <button class="hdr-btn" id="trafficBtn" onclick="toggleTraffic()" title="Traffic qatlamni yoq/o'chir">⚡</button>
+    <div class="clock" id="clockDisplay"></div>
+  </div>
+</header>
+
+<!-- ═══ MAIN LAYOUT ══════════════════════════════════════════════════════════ -->
+<div id="appLayout">
+
+  <!-- LEFT PANEL -->
+  <aside id="leftPanel">
+
+    <!-- Route results -->
+    <div class="panel-sec" id="routePanel" style="display:none">
+      <div class="panel-hdr">
+        <span class="ph-title" id="routeTitle">Yo'l</span>
+        <button class="ph-close" onclick="closeRoutePanel()">✕</button>
+      </div>
+      <div id="routeCards"></div>
+
+      <!-- Steps -->
+      <div id="stepsWrap" style="display:none">
+        <div class="steps-hdr" onclick="toggleSteps()">
+          <span>Batafsil yo'nalishlar</span>
+          <button class="steps-toggle">▼</button>
+        </div>
+        <div id="stepsList" style="display:none"></div>
+      </div>
+
+      <button class="start-nav-btn" id="startNavBtn" onclick="startNavigation()" style="display:none">
+        ▶ 3D Navigatsiya
+      </button>
+    </div>
+
+    <!-- Traffic panel -->
+    <div class="panel-sec" id="trafficPanel">
+      <div class="panel-hdr"><span class="ph-title">🚦 Tirbandlik holati</span></div>
+      <div id="incidentsList"></div>
+      <div class="sub-title">Eng tirbandli yo'llar</div>
+      <div id="topJamsList"></div>
+    </div>
+
+    <!-- Forecast -->
+    <div class="panel-sec" id="chartPanel" style="display:none">
+      <div class="panel-hdr"><span class="ph-title">📊 12 soat prognoz (ML)</span></div>
+      <canvas id="forecastChart" height="148"></canvas>
+      <div class="forecast-hint" id="forecastInsight"></div>
+    </div>
+
+    <!-- ML Model info -->
+    <div class="panel-sec">
+      <div class="panel-hdr">
+        <span class="ph-title">🤖 ML Model</span>
+        <button class="ph-expand" onclick="toggleModelPanel()">▼</button>
+      </div>
+      <div id="modelContent" class="collapsed">
+        <div id="modelStats"></div>
+        <canvas id="importanceChart" height="180"></canvas>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- MAP AREA -->
+  <main id="mapWrap">
+    <div id="map"></div>
+
+    <!-- Map type selector -->
+    <div class="map-type-bar">
+      <button class="mt-btn active" id="mt-dark"  onclick="setMapType('dark')">Qorong'i</button>
+      <button class="mt-btn"        id="mt-light" onclick="setMapType('light')">Yorug'</button>
+      <button class="mt-btn"        id="mt-sat"   onclick="setMapType('sat')">Satellite</button>
+    </div>
+
+    <!-- Map controls -->
+    <div class="map-ctrl-wrap">
+      <button class="mc-btn" onclick="map.zoomIn()">+</button>
+      <button class="mc-btn" onclick="map.zoomOut()">−</button>
+      <div class="mc-sep"></div>
+      <button class="mc-btn" onclick="locateMe()" title="Joylashuvim">⊕</button>
+      <button class="mc-btn" onclick="fitTashkent()" title="Toshkentga qaytish">⌂</button>
+    </div>
+
+    <!-- Scale -->
+    <div id="mapScale"></div>
+
+    <!-- Xaritadan belgilash hint -->
+    <div class="map-hint" id="mapHint">
+      📍 Xaritaga bosib A → B nuqtalarni belgilang
+    </div>
+
+    <!-- 3D Navigation HUD -->
+    <div id="navHUD" style="display:none">
+      <div class="hud-inner">
+        <div class="hud-speed-block">
+          <span class="hud-spd" id="hudSpeed">0</span>
+          <span class="hud-unit">km/h</span>
+        </div>
+        <div class="hud-info">
+          <div class="hud-maneuver" id="hudManeuver">—</div>
+          <div class="hud-road" id="hudRoad">—</div>
+          <div class="hud-prog-wrap"><div class="hud-prog-fill" id="hudProgBar"></div></div>
+        </div>
+        <div class="hud-eta-block">
+          <div class="hud-eta" id="hudETA">—</div>
+          <div class="hud-dleft" id="hudDistLeft">—</div>
+        </div>
+        <button class="hud-stop-btn" onclick="stopNavigation()">✕ Stop</button>
+      </div>
+    </div>
+
+  </main>
+
+</div>
+
+<!-- Status bar -->
+<div id="statusBar">
+  <span id="sbCoords">41.3101, 69.2797</span>
+  <span id="sbSegments">—</span>
+  <span id="sbUpdated">—</span>
+  <span style="color:var(--green)">🤖 ML Faol</span>
+</div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
