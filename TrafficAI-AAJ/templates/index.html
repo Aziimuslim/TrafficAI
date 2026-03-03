@@ -26,60 +26,57 @@
 </div>
 <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
 
-<!-- ═══ HEADER ═══════════════════════════════════════════════════════════════ -->
+<!-- HEADER  -->
 <header id="appHeader">
-  <div class="hdr-left">
-    <div class="logo"><span class="logo-mark">◈</span>Traffic<b>AI</b></div>
-    <div class="ml-badge"><span class="ml-dot"></span>ML · Tirik</div>
+
+  <!-- Logo -->
+  <div class="hdr-logo">
+    <span class="logo-mark">◈</span>
+    <span class="logo-text">Traffic<b>AI</b></span>
+    <span class="ml-badge"><span class="ml-dot"></span>ML</span>
   </div>
 
-  <!-- Search bar -->
-  <div class="search-bar-wrap">
+  <!-- ── Search area: FROM | swap | TO | pin-A | pin-B | GO ── -->
+  <div class="search-wrap">
 
-    <!-- FROM -->
-    <div class="sb-row">
-      <div class="sb-field">
-        <span class="sb-dot green-dot"></span>
-        <input id="fromInput" class="sb-input" placeholder="Boshlang'ich manzil..." autocomplete="off"/>
-        <button class="sb-clear" id="fromClear" onclick="clearFrom()" style="display:none">✕</button>
-        <div class="sb-suggestions" id="fromSug"></div>
-      </div>
-      <button class="pin-btn" id="pinFromBtn" onclick="activateClickMode('from')"
-        title="Xaritadan A nuqtani belgilash">
-        <span class="pin-dot green-dot"></span>A
-      </button>
+    <!-- FROM input group -->
+    <div class="inp-group" id="fromGroup">
+      <span class="inp-dot" style="background:#00d68f"></span>
+      <input id="fromInput" class="route-inp" placeholder="Boshlang'ich..." autocomplete="off"/>
+      <button class="inp-clear" id="fromClear" onclick="clearFrom()">✕</button>
+      <div class="inp-sug" id="fromSug"></div>
     </div>
 
-    <div class="sb-middle">
-      <div class="sb-connector"></div>
-      <button class="swap-btn" onclick="swapPoints()" title="Nuqtalarni almashtirish">⇅</button>
+    <!-- Swap -->
+    <button class="swap-btn" onclick="swapPoints()" title="Almashtirish">⇅</button>
+
+    <!-- TO input group -->
+    <div class="inp-group" id="toGroup">
+      <span class="inp-dot" style="background:#ff4757"></span>
+      <input id="toInput" class="route-inp" placeholder="Manzil..." autocomplete="off"/>
+      <button class="inp-clear" id="toClear" onclick="clearTo()">✕</button>
+      <div class="inp-sug" id="toSug"></div>
     </div>
 
-    <!-- TO -->
-    <div class="sb-row">
-      <div class="sb-field">
-        <span class="sb-dot red-dot"></span>
-        <input id="toInput" class="sb-input" placeholder="Manzil..." autocomplete="off"/>
-        <button class="sb-clear" id="toClear" onclick="clearTo()" style="display:none">✕</button>
-        <div class="sb-suggestions" id="toSug"></div>
-      </div>
-      <button class="pin-btn" id="pinToBtn" onclick="activateClickMode('to')"
-        title="Xaritadan B nuqtani belgilash">
-        <span class="pin-dot red-dot"></span>B
-      </button>
-    </div>
+    <!-- Pin buttons -->
+    <button class="pin-btn green" id="pinFromBtn" onclick="activateClickMode('from')" title="Xaritadan A">📍A</button>
+    <button class="pin-btn red"   id="pinToBtn"   onclick="activateClickMode('to')"   title="Xaritadan B">📍B</button>
 
-    <button class="go-btn" onclick="findRoute()">→ Yo'l</button>
+    <!-- GO -->
+    <button class="go-btn" onclick="findRoute()">Yo'l →</button>
+
   </div>
 
+  <!-- Right controls -->
   <div class="hdr-right">
-    <button class="hdr-btn" id="themeBtn" onclick="toggleTheme()">☀</button>
-    <button class="hdr-btn" id="trafficBtn" onclick="toggleTraffic()" title="Traffic qatlamni yoq/o'chir">⚡</button>
-    <div class="clock" id="clockDisplay"></div>
+    <button class="hdr-btn" id="themeBtn" onclick="toggleTheme()" title="Tema">☀</button>
+    <button class="hdr-btn" id="trafficBtn" onclick="toggleTraffic()" title="Traffic">⚡</button>
+    <div class="hdr-clock" id="clockDisplay"></div>
   </div>
+
 </header>
 
-<!-- ═══ MAIN LAYOUT ══════════════════════════════════════════════════════════ -->
+<!--  MAIN LAYOUT  -->
 <div id="appLayout">
 
   <!-- LEFT PANEL -->
@@ -164,29 +161,67 @@
       📍 Xaritaga bosib A → B nuqtalarni belgilang
     </div>
 
-    <!-- 3D Navigation HUD -->
+    <!-- Real GPS Navigation HUD -->
     <div id="navHUD" style="display:none">
-      <div class="hud-inner">
-        <div class="hud-speed-block">
-          <span class="hud-spd" id="hudSpeed">0</span>
-          <span class="hud-unit">km/h</span>
+
+      <!-- Burilish ko'rsatmasi (yuqori) -->
+      <div class="hud-top">
+        <div class="hud-turn-icon" id="hudTurnIcon">&#8593;</div>
+        <div class="hud-instruction">
+          <div class="hud-maneuver" id="hudManeuver">Yo'lga chiqing</div>
+          <div class="hud-road"     id="hudRoad"></div>
         </div>
-        <div class="hud-info">
-          <div class="hud-maneuver" id="hudManeuver">—</div>
-          <div class="hud-road" id="hudRoad">—</div>
+        <div class="hud-next-dist" id="hudNextDist"></div>
+      </div>
+
+      <!-- Tezlik + progress + tugmalar (pastki) -->
+      <div class="hud-bottom">
+        <div class="hud-speed-box">
+          <div class="hud-spd"  id="hudSpeed">0</div>
+          <div class="hud-unit">km/h</div>
+        </div>
+        <div class="hud-mid">
           <div class="hud-prog-wrap"><div class="hud-prog-fill" id="hudProgBar"></div></div>
+          <div class="hud-stats">
+            <span id="hudDistLeft">0 km</span>
+            <span class="hud-sep">&#183;</span>
+            <span id="hudETA">0 min</span>
+          </div>
         </div>
-        <div class="hud-eta-block">
-          <div class="hud-eta" id="hudETA">—</div>
-          <div class="hud-dleft" id="hudDistLeft">—</div>
+        <div class="hud-right-btns">
+          <div class="hud-gps-badge" id="hudGpsBadge">
+            <span class="gps-dot" id="gpsDot"></span>
+            <span id="gpsLabel">GPS</span>
+          </div>
+          <button class="hud-ctrl-btn" onclick="navZoomIn()"  title="Yaqinlashtirish">+</button>
+          <button class="hud-ctrl-btn" onclick="navZoomOut()" title="Uzoqlashtirish">&#8722;</button>
+          <button class="hud-ctrl-btn active" id="hudFollowBtn" onclick="toggleFollowMode()" title="Kuzatish">&#x1F3AF;</button>
+          <button class="hud-stop-btn" onclick="stopNavigation()">&#9632; Stop</button>
         </div>
-        <button class="hud-stop-btn" onclick="stopNavigation()">✕ Stop</button>
+      </div>
+
+    </div>
+
+    <!-- GPS yoki Sim mode dialog -->
+    <div id="navModeDialog" style="display:none">
+      <div class="nmd-overlay" onclick="document.getElementById('navModeDialog').style.display='none'"></div>
+      <div class="nmd-box">
+        <div class="nmd-title">&#129517; Navigatsiya rejimi</div>
+        <div class="nmd-btns">
+          <button class="nmd-btn primary" onclick="startRealGPS()">
+            &#128205; Haqiqiy GPS<br><small>Telefon joylashuvidan</small>
+          </button>
+          <button class="nmd-btn" onclick="startSimulation()">
+            &#128663; Simulyatsiya<br><small>Yo'l bo'ylab animatsiya</small>
+          </button>
+        </div>
+        <button class="nmd-cancel" onclick="document.getElementById('navModeDialog').style.display='none'">Bekor qilish</button>
       </div>
     </div>
 
   </main>
 
-</div>
+</div><!-- #appLayout -->
 
 <!-- Status bar -->
 <div id="statusBar">

@@ -1,6 +1,5 @@
 """
 dataset_generator.py
-====================
 Kaggle Traffic Dataset formatida Toshkent yo'l ma'lumotlarini
 generatsiya qiladi. Real Kaggle datasetlari bilan bir xil struktura:
   - Metro Interstate Traffic Volume (kaggle.com)

@@ -1,18 +1,4 @@
-"""
-main.py
-=======
-TrafficAI - Asosiy kirish nuqtasi
-  1. Dataset generatsiya (Kaggle formati)
-  2. ML Model o'qitish / yuklash
-  3. Traffic Manager ishga tushirish
-  4. Web server ishga tushirish
-
-Ishlatish:
-  python main.py              # Normal ishga tushirish
-  python main.py --retrain    # Modelni qayta o'qitish
-  python main.py --port 9000  # Boshqa port
-"""
-
+"""Asqarov Azizbek - TrafficAI dasturi """
 import os
 import sys
 import json
@@ -27,16 +13,7 @@ sys.path.insert(0, ROOT)
 
 
 def print_banner():
-    print("""
-╔══════════════════════════════════════════════════════════╗
-║                                                          ║
-║        🗺  TrafficAI — Toshkent Navigatsiya             ║
-║        ML asosida tirbandlik bashorat tizimi             ║
-║                                                          ║
-║        Kaggle dataset + Gradient Boosting (scratch)      ║
-║                                                          ║
-╚══════════════════════════════════════════════════════════╝
-    """)
+    print(""" TrafficAI AAJ """)
 
 
 def setup_model(retrain=False):
@@ -47,19 +24,19 @@ def setup_model(retrain=False):
     from models.ml_model import GradientBoostingTrafficModel
 
     if not retrain and os.path.exists(model_path):
-        print("[★] Mavjud model yuklanmoqda...")
+        print(" Mavjud model yuklanmoqda...")
         model = GradientBoostingTrafficModel()
         model.load(model_path)
         return model
 
-    print("[★] Dataset generatsiya qilinmoqda (Kaggle formati)...")
+    print("[ Dataset generatsiya qilinmoqda (Kaggle formati)...")
     os.makedirs(os.path.join(ROOT, "data"),   exist_ok=True)
     os.makedirs(os.path.join(ROOT, "models"), exist_ok=True)
 
     from data.dataset_generator import generate_dataset
     rows = generate_dataset(days=60, output_path=dataset_path)
 
-    print("[★] ML Model o'qitilmoqda (GradientBoosting scratch)...")
+    print(" ML Model o'qitilmoqda (GradientBoosting scratch)...")
     model = GradientBoostingTrafficModel(n_estimators=40, learning_rate=0.12, max_depth=4)
     model.fit(rows)
     model.save(model_path)
@@ -69,7 +46,7 @@ def setup_model(retrain=False):
 def main():
     print_banner()
     parser = argparse.ArgumentParser(description="TrafficAI Server")
-    parser.add_argument("--port",    type=int,  default=8080, help="HTTP port")
+    parser.add_argument("--port",    type=int,  default=8501, help="HTTP port")
     parser.add_argument("--retrain", action="store_true",     help="Modelni qayta o'qitish")
     parser.add_argument("--host",    type=str,  default="0.0.0.0")
     args = parser.parse_args()
@@ -78,7 +55,7 @@ def main():
     model = setup_model(retrain=args.retrain)
 
     # 2. Traffic Manager
-    print("[★] Traffic Manager ishga tushmoqda...")
+    print(" Traffic Manager ishga tushmoqda...")
     from core.traffic_manager import TrafficManager
     traffic = TrafficManager(model=model)
     traffic.start_realtime(interval=15)  # 15 soniyada yangilanish

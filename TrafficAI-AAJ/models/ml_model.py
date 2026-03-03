@@ -1,6 +1,6 @@
 """
 ml_model.py
-===========
+
 Gradient Boosting Traffic Prediction Model
 Scratch implementatsiya (numpy/sklearn yo'q)
 Kaggle dataset asosida o'qitiladi
@@ -21,7 +21,7 @@ import random
 from collections import defaultdict
 
 
-# ── Yordamchi funksiyalar ──────────────────────────────────────────────────────
+#  Yordamchi funksiyalar 
 
 def mean(lst):
     return sum(lst) / len(lst) if lst else 0.0
@@ -35,7 +35,7 @@ def clamp(val, lo, hi):
     return max(lo, min(hi, val))
 
 
-# ── Decision Tree (Regression) ───────────────────────────────────────────────
+#  Decision Tree (Regression) 
 
 class DecisionNode:
     __slots__ = ['feature', 'threshold', 'left', 'right', 'value']
@@ -108,7 +108,7 @@ class DecisionTreeRegressor:
         return [self.predict_one(x) for x in X]
 
 
-# ── Gradient Boosting Regressor ───────────────────────────────────────────────
+#  Gradient Boosting Regressor 
 
 class GradientBoostingTrafficModel:
     """

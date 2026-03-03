@@ -1,10 +1,3 @@
-"""
-server.py
-=========
-Python stdlib HTTP server (Flask yo'q)
-REST API + Static files servisi
-"""
-
 import json
 import os
 import sys
@@ -28,7 +21,7 @@ class TrafficAPIHandler(BaseHTTPRequestHandler):
         path   = parsed.path
         params = urllib.parse.parse_qs(parsed.query)
 
-        # ── API endpoints ────────────────────────────────────────────────────
+        #  API endpoints
 
         if path == "/api/traffic":
             self._json(self._api_traffic())
@@ -79,7 +72,7 @@ class TrafficAPIHandler(BaseHTTPRequestHandler):
                 "model":    "GradientBoosting (scratch)",
             })
 
-        # ── Static files ─────────────────────────────────────────────────────
+        # Static files 
         else:
             self._serve_static(path)
 
@@ -176,7 +169,7 @@ def run_server(host="0.0.0.0", port=8080, router=None, traffic_manager=None):
     handler = make_handler(router, traffic_manager)
     httpd   = HTTPServer((host, port), handler)
     print(f"\n{'='*55}")
-    print(f"  🗺  TrafficAI Server ishga tushdi!")
+    print(f"  🗺  TrafficAI AAJ Server ishga tushdi!")
     print(f"  📡  http://localhost:{port}")
     print(f"  📊  API: http://localhost:{port}/api/status")
     print(f"{'='*55}\n")

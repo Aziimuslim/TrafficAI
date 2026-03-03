@@ -1,6 +1,5 @@
 """
 traffic_manager.py
-==================
 Real vaqt traffic holati boshqaruvi
 ML model bilan integratsiya
 """
@@ -22,7 +21,7 @@ class TrafficManager:
         self._lock   = threading.Lock()
         self._compute_initial()
 
-    # ── Hourly base profile ───────────────────────────────────────────────────
+    #  Hourly base profile 
     HOURLY = [
         0.15,0.10,0.08,0.08,0.12,0.40,
         0.85,1.80,2.20,1.60,1.20,1.30,

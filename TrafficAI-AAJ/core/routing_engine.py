@@ -1,6 +1,5 @@
 """
 routing_engine.py
-=================
 Toshkent yo'l grafi va marshrutlash
 - Dijkstra algoritmi (ML traffic weights bilan)
 - A* heuristik qidiruv
@@ -12,7 +11,7 @@ import math
 import heapq
 
 
-# ── Toshkent Grafi ─────────────────────────────────────────────────────────────
+#  Toshkent Grafi 
 
 NODES = {
     "yunusobod":         {"name": "Yunusobod",              "lat": 41.3295, "lng": 69.3082, "district": "Yunusobod"},
@@ -140,7 +139,7 @@ def compute_travel_time(dist, speed, congestion):
     return (dist / eff_speed) * 60
 
 
-# ── Dijkstra Router ────────────────────────────────────────────────────────────
+#  Dijkstra Router 
 
 class TrafficRouter:
     def __init__(self, adj, traffic_state=None):

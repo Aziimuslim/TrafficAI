@@ -744,86 +744,318 @@ function renderForecastChart(forecast) {
     `✓ Eng yaxshi: ${best.hour}:00 (${best.congestion.toFixed(2)}×)`;
 }
 
-// ─── 3D Navigation ────────────────────────────────────────────────────────────
+// ─── NAVIGATION ──────────────────────────────────────────────────────────────
+// Ikki rejim: (1) Haqiqiy GPS watchPosition, (2) Simulyatsiya setInterval
+// followMode = true  → kamera marker orqasidan boradi
+// followMode = false → foydalanuvchi erkin zoom/pan qila oladi
+
+Object.assign(S, {
+  gpsWatchId: null, simTimer: null,
+  navMode: null,       // 'gps' | 'sim'
+  followMode: true,
+  navZoom: 16,
+  accCircle: null,
+});
+
+// ── Navigatsiyani boshlash (dialog ko'rsatish) ───────────────────────────────
 function startNavigation() {
   const route = S.routes[S.activeRoute];
-  if (!route?.latlngs?.length) return;
-  S.navActive = true;
-  S.navCoords = route.latlngs;
-  S.navIdx = 0; S.navSubIdx = 0;
+  if (!route?.latlngs?.length) { showToast("Avval yo'l toping"); return; }
+  document.getElementById('navModeDialog').style.display = 'flex';
+}
+
+// ── Haqiqiy GPS rejim ─────────────────────────────────────────────────────────
+function startRealGPS() {
+  document.getElementById('navModeDialog').style.display = 'none';
+  if (!navigator.geolocation) {
+    showToast('GPS mavjud emas — simulyatsiya boshlandi');
+    startSimulation(); return;
+  }
+  const route = S.routes[S.activeRoute];
+  S.navMode = 'gps'; S.navActive = true; S.followMode = true; S.navZoom = 16;
+
   document.getElementById('navHUD').style.display = 'block';
   document.getElementById('startNavBtn').style.display = 'none';
   if (S.markers.car) map.removeLayer(S.markers.car);
-  S.markers.car = L.marker(S.navCoords[0], { icon: makeCarIcon(), zIndexOffset: 1000 }).addTo(map);
-  animateNav();
+  S.markers.car = null;
+  setGpsStatus('searching');
+
+  S.gpsWatchId = navigator.geolocation.watchPosition(
+    (pos) => onGpsUpdate(pos, route),
+    (err) => {
+      setGpsStatus('error');
+      if (err.code === 1) { // PERMISSION_DENIED
+        showToast('GPS ruxsat yo\'q — simulyatsiya boshlandi');
+        stopGpsWatch(); startSimulation();
+      } else {
+        showToast('GPS signal yo\'q, qayta urinilmoqda...');
+      }
+    },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+  );
+  showToast('📍 GPS signal kutilmoqda...');
 }
 
-function animateNav() {
-  clearInterval(S.navTimer);
-  const total  = S.navCoords.length - 1;
-  const route  = S.routes[S.activeRoute];
-  const steps  = route?.steps || [];
-  const SUBS   = 45;
+function onGpsUpdate(pos, route) {
+  const lat   = pos.coords.latitude;
+  const lng   = pos.coords.longitude;
+  const spd   = pos.coords.speed != null ? Math.round(pos.coords.speed * 3.6) : null;
+  const acc   = Math.round(pos.coords.accuracy);
 
-  S.navTimer = setInterval(() => {
-    if (!S.navActive || S.navIdx >= total) { arriveNav(); return; }
+  setGpsStatus(acc < 15 ? 'good' : acc < 40 ? 'ok' : 'weak');
+
+  // Marker qo'yish / ko'chirish
+  if (!S.markers.car) {
+    S.markers.car = L.marker([lat, lng], { icon: makeCarIcon(), zIndexOffset: 1000 }).addTo(map);
+  } else {
+    S.markers.car.setLatLng([lat, lng]);
+  }
+
+  // Aniqlik doirasi
+  if (S.accCircle) map.removeLayer(S.accCircle);
+  S.accCircle = L.circle([lat, lng], {
+    radius: acc, color: '#4d9eff', fillColor: '#4d9eff22',
+    weight: 1.5, dashArray: '5 5',
+  }).addTo(map);
+
+  // Yo'lga snap + qolgan masofa
+  const snap = snapToRoute([lat, lng], route.latlngs);
+  const rem  = remainingDist(snap.idx, snap.frac, route.latlngs);
+  const prog = Math.max(0, Math.min(1, 1 - rem / Math.max(route.total_dist, 0.001)));
+
+  const steps = route.steps || [];
+  const si = Math.min(Math.floor(prog * steps.length), steps.length - 1);
+  const st = steps[si] || {};
+
+  updateHUD({
+    speed:    spd !== null ? spd : (st.speed || 0),
+    maneuver: st.instruction || 'Davom eting',
+    road:     st.road || '',
+    rem, prog,
+    turnIcon: getTurnIcon(st.instruction),
+  });
+
+  // Kamera kuzatish
+  if (S.followMode) {
+    const nextPt = route.latlngs[Math.min(snap.idx + 3, route.latlngs.length - 1)];
+    const bear   = getBearing([lat, lng], nextPt);
+    cameraFollow(lat, lng, bear);
+  }
+
+  // Yetib keldimi? manzildan < 25m
+  const dest = route.latlngs[route.latlngs.length - 1];
+  if (haversine([lat, lng], dest) < 0.025) arriveNav();
+}
+
+function stopGpsWatch() {
+  if (S.gpsWatchId !== null) {
+    navigator.geolocation.clearWatch(S.gpsWatchId);
+    S.gpsWatchId = null;
+  }
+  if (S.accCircle) { map.removeLayer(S.accCircle); S.accCircle = null; }
+}
+
+// ── Simulyatsiya rejim ────────────────────────────────────────────────────────
+function startSimulation() {
+  document.getElementById('navModeDialog').style.display = 'none';
+  const route = S.routes[S.activeRoute];
+  if (!route?.latlngs?.length) return;
+
+  S.navMode = 'sim'; S.navActive = true; S.followMode = true; S.navZoom = 16;
+  S.navCoords = route.latlngs;
+  S.navIdx = 0; S.navSubIdx = 0;
+
+  document.getElementById('navHUD').style.display = 'block';
+  document.getElementById('startNavBtn').style.display = 'none';
+
+  if (S.markers.car) map.removeLayer(S.markers.car);
+  S.markers.car = L.marker(S.navCoords[0], { icon: makeCarIcon(), zIndexOffset: 1000 }).addTo(map);
+  setGpsStatus('sim');
+
+  const total = S.navCoords.length - 1;
+  const steps = route.steps || [];
+  const SUBS  = 50;
+
+  clearInterval(S.simTimer);
+  S.simTimer = setInterval(() => {
+    if (!S.navActive) { clearInterval(S.simTimer); return; }
+    if (S.navIdx >= total) { arriveNav(); return; }
+
     const cur  = S.navCoords[S.navIdx];
     const next = S.navCoords[S.navIdx + 1];
     const t    = S.navSubIdx / SUBS;
     const lat  = cur[0] + (next[0] - cur[0]) * t;
     const lng  = cur[1] + (next[1] - cur[1]) * t;
 
-    if (S.markers.car) S.markers.car.setLatLng([lat, lng]);
+    S.markers.car.setLatLng([lat, lng]);
 
-    // Camera follow
     const bear = getBearing(cur, next);
-    const R = 0.0035;
-    const rad = bear * Math.PI / 180;
-    map.setView([lat - Math.cos(rad) * R, lng - Math.sin(rad) * R], 16, {
-      animate: true, duration: 0.3, noMoveStart: true,
-    });
+    if (S.followMode) cameraFollow(lat, lng, bear);
 
-    // Current step
     const prog = (S.navIdx * SUBS + S.navSubIdx) / (total * SUBS);
     const si   = Math.min(Math.floor(prog * steps.length), steps.length - 1);
     const st   = steps[si] || {};
-    const spd  = st.speed || 40;
 
-    document.getElementById('hudSpeed').textContent    = spd;
-    document.getElementById('hudManeuver').textContent = st.instruction || '↑ Davom eting';
-    document.getElementById('hudRoad').textContent     = st.road || '';
-
+    // Qolgan masofa
     let rem = 0;
-    for (let i = S.navIdx; i < S.navCoords.length - 1; i++)
+    for (let i = S.navIdx + 1; i < S.navCoords.length - 1; i++)
       rem += haversine(S.navCoords[i], S.navCoords[i + 1]);
+    rem += haversine([lat, lng], S.navCoords[S.navIdx + 1]);
 
-    const eta = Math.max(1, Math.round(rem / Math.max(spd, 5) * 60));
-    document.getElementById('hudETA').textContent      = `${eta} min`;
-    document.getElementById('hudDistLeft').textContent = rem > 1 ? `${rem.toFixed(1)} km` : `${Math.round(rem * 1000)} m`;
-    document.getElementById('hudProgBar').style.width  = (prog * 100).toFixed(1) + '%';
+    updateHUD({
+      speed: st.speed || 40, maneuver: st.instruction || 'Davom eting',
+      road: st.road || '', rem, prog, turnIcon: getTurnIcon(st.instruction),
+    });
 
     S.navSubIdx++;
     if (S.navSubIdx >= SUBS) { S.navSubIdx = 0; S.navIdx++; }
-  }, 85);
+  }, 75);
 }
 
+// ── HUD yangilash ─────────────────────────────────────────────────────────────
+function updateHUD({ speed, maneuver, road, rem, prog, turnIcon }) {
+  document.getElementById('hudSpeed').textContent    = Math.round(speed);
+  document.getElementById('hudManeuver').textContent = maneuver;
+  document.getElementById('hudRoad').textContent     = road;
+  document.getElementById('hudTurnIcon').textContent = turnIcon || '\u2191';
+  document.getElementById('hudProgBar').style.width  = Math.min(prog * 100, 100).toFixed(1) + '%';
+
+  document.getElementById('hudDistLeft').textContent =
+    rem > 1 ? `${rem.toFixed(1)} km` : `${Math.round(rem * 1000)} m`;
+
+  const eta = Math.max(1, Math.round(rem / Math.max(speed, 5) * 60));
+  document.getElementById('hudETA').textContent = `${eta} min`;
+}
+
+function getTurnIcon(instr) {
+  if (!instr) return '\u2191';
+  if (instr.includes('\u2190') || instr.includes('Chapga'))        return '\u2190';
+  if (instr.includes('\u2191') || instr.includes('Davom'))         return '\u2191';
+  if (instr.includes('\u2192') || instr.includes("O'ngga"))        return '\u2192';
+  if (instr.includes('\u2199') || instr.includes('Keskin chapga')) return '\u2199';
+  if (instr.includes('\u2198') || instr.includes("Keskin o'ngga")) return '\u2198';
+  if (instr.includes('\u2196') || instr.includes('Biroz chapga'))  return '\u2196';
+  if (instr.includes('\u2197') || instr.includes("Biroz o'ngga"))  return '\u2197';
+  if (instr.includes('\u21A9') || instr.includes('Orqaga'))        return '\u21A9';
+  if (instr.includes('\u27F3') || instr.includes('Doira'))         return '\u27F3';
+  if (instr.includes('\U0001F6A6') || instr.includes('Boshlang'))  return '\U0001F6A6';
+  if (instr.includes('\U0001F3C1') || instr.includes('Manzil'))    return '\U0001F3C1';
+  return '\u2191';
+}
+
+// ── Kamera kuzatish ───────────────────────────────────────────────────────────
+function cameraFollow(lat, lng, bearing) {
+  const R   = 0.0025;
+  const rad = (bearing || 0) * Math.PI / 180;
+  map.setView(
+    [lat - Math.cos(rad) * R, lng - Math.sin(rad) * R],
+    S.navZoom,
+    { animate: true, duration: 0.22, noMoveStart: true }
+  );
+}
+
+// ── Navigatsiya zoom tugmalari ────────────────────────────────────────────────
+function navZoomIn() {
+  S.navZoom = Math.min((S.navZoom || map.getZoom()) + 1, 19);
+  map.setZoom(S.navZoom, { animate: true });
+}
+function navZoomOut() {
+  S.navZoom = Math.max((S.navZoom || map.getZoom()) - 1, 10);
+  map.setZoom(S.navZoom, { animate: true });
+}
+
+// ── Follow toggle ─────────────────────────────────────────────────────────────
+function toggleFollowMode() {
+  S.followMode = !S.followMode;
+  const btn = document.getElementById('hudFollowBtn');
+  if (btn) btn.classList.toggle('active', S.followMode);
+  if (S.followMode && S.markers.car) {
+    const ll = S.markers.car.getLatLng();
+    cameraFollow(ll.lat, ll.lng, 0);
+    showToast('\uD83C\uDFAF Kuzatish yoqildi');
+  } else {
+    showToast('\uD83D\uDC46 Erkin ko\'rish rejimi');
+  }
+}
+
+// Drag boshlanganda followMode o'chadi
+map.on('dragstart', () => {
+  if (S.navActive && S.followMode) {
+    S.followMode = false;
+    const btn = document.getElementById('hudFollowBtn');
+    if (btn) btn.classList.remove('active');
+  }
+});
+
+// ── Route snap helpers ────────────────────────────────────────────────────────
+function snapToRoute(pos, latlngs) {
+  let best = { dist: Infinity, idx: 0, frac: 0 };
+  for (let i = 0; i < latlngs.length - 1; i++) {
+    const r = closestOnSeg(pos, latlngs[i], latlngs[i + 1]);
+    if (r.dist < best.dist) best = { dist: r.dist, idx: i, frac: r.frac };
+  }
+  return best;
+}
+function closestOnSeg(p, a, b) {
+  const dx = b[0]-a[0], dy = b[1]-a[1], len2 = dx*dx+dy*dy;
+  if (len2 === 0) return { dist: haversine(p, a), frac: 0 };
+  const t = Math.max(0, Math.min(1, ((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len2));
+  return { dist: haversine(p, [a[0]+t*dx, a[1]+t*dy]), frac: t };
+}
+function remainingDist(idx, frac, latlngs) {
+  if (idx >= latlngs.length - 1) return 0;
+  const startPt = [
+    latlngs[idx][0] + frac*(latlngs[idx+1][0]-latlngs[idx][0]),
+    latlngs[idx][1] + frac*(latlngs[idx+1][1]-latlngs[idx][1]),
+  ];
+  let d = haversine(startPt, latlngs[idx+1]);
+  for (let i = idx+1; i < latlngs.length-1; i++) d += haversine(latlngs[i], latlngs[i+1]);
+  return d;
+}
+
+// ── Yetib kelish / To'xtatish ─────────────────────────────────────────────────
 function arriveNav() {
-  clearInterval(S.navTimer);
+  stopGpsWatch();
+  clearInterval(S.simTimer);
   S.navActive = false;
-  document.getElementById('hudManeuver').textContent = '🏁 Manzilga yetib keldingiz!';
-  document.getElementById('hudSpeed').textContent    = '0';
-  document.getElementById('hudProgBar').style.width  = '100%';
+  document.getElementById('hudTurnIcon').textContent  = '\U0001F3C1';
+  document.getElementById('hudManeuver').textContent  = 'Manzilga yetib keldingiz!';
+  document.getElementById('hudSpeed').textContent     = '0';
+  document.getElementById('hudProgBar').style.width   = '100%';
+  setGpsStatus('arrived');
   setTimeout(stopNavigation, 4000);
 }
 
 function stopNavigation() {
-  S.navActive = false;
-  clearInterval(S.navTimer);
-  document.getElementById('navHUD').style.display   = 'none';
+  S.navActive = false; S.navMode = null;
+  stopGpsWatch();
+  clearInterval(S.simTimer);
+  document.getElementById('navHUD').style.display      = 'none';
   document.getElementById('startNavBtn').style.display = 'flex';
-  if (S.markers.car) { map.removeLayer(S.markers.car); S.markers.car = null; }
-  if (S.routes.length) fitBounds();
-  else fitTashkent();
+  document.getElementById('navModeDialog').style.display = 'none';
+  if (S.markers.car)  { map.removeLayer(S.markers.car);  S.markers.car  = null; }
+  if (S.accCircle)    { map.removeLayer(S.accCircle);     S.accCircle    = null; }
+  if (S.routes.length) fitBounds(); else fitTashkent();
+}
+
+// ── GPS status ────────────────────────────────────────────────────────────────
+function setGpsStatus(s) {
+  const dot = document.getElementById('gpsDot');
+  const lbl = document.getElementById('gpsLabel');
+  if (!dot) return;
+  const MAP = {
+    searching: ['#ffa502', 'GPS...'],
+    good:      ['#00d68f', 'GPS \u2713'],
+    ok:        ['#4d9eff', 'GPS'],
+    weak:      ['#ff4757', 'Zaif GPS'],
+    error:     ['#ff4757', 'Xato'],
+    sim:       ['#a8b2c8', 'Sim'],
+    arrived:   ['#00d68f', '\U0001F3C1'],
+  };
+  const [color, text] = MAP[s] || MAP.ok;
+  dot.style.background = color;
+  dot.style.boxShadow  = `0 0 5px ${color}`;
+  if (lbl) lbl.textContent = text;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
